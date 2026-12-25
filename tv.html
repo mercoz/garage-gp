@@ -13,35 +13,23 @@
 <body>
 <div id="board" class="board"><div class="code"><p>On the phone, tap Connect TV and enter</p><b id="code">…</b><p id="state" role="status">Getting a code</p></div></div>
 <div id="lost" hidden>Phone disconnected</div>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" integrity="sha384-u4uqeACkFcoKl57rBQJHVGDd1pqhW4w8X3WjTu1ZksPdxoLqdt34jpoNkJisE25W" crossorigin="anonymous"></script>
 <script type="module">
 import { render } from './board.js';
-import { TV_PREFIX } from './link.js';
+import { openTv } from './link.js?v=2';
 const $ = (id) => document.getElementById(id);
-let peer, last = 0, tries = 0;
-let code = localStorage.gpCode;
-const fresh = () => (code = localStorage.gpCode = String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000));
 const say = (s) => { const n = $('state'); if (n) n.textContent = s; };
-if (!code) fresh();
-
-function start() {
-  if ($('code')) $('code').textContent = code;
-  peer = new Peer(TV_PREFIX + code);
-  peer.on('open', () => { tries = 0; say('Waiting for the phone'); });
-  peer.on('connection', (conn) => conn.on('data', (g) => {
-    if (g?.v !== 1) return;
-    last = Date.now(); conn.send('ok');
+let last = 0, shown;
+if (!window.mqtt) say('Could not load. Check the internet connection and reload');
+else openTv({
+  onCode: (code) => ($('code').textContent = code),
+  onStatus: say,
+  onGame: (g) => {
+    last = Date.now();
     const text = JSON.stringify(g);
-    if (text !== start.shown) { start.shown = text; render($('board'), g); }
-  }));
-  peer.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.reconnect(), 3000));
-  peer.on('error', (e) => {
-    if (e.type === 'unavailable-id' && ++tries > 3) fresh();
-    if (!peer.destroyed && e.type !== 'unavailable-id') return say('No internet connection. Trying again');
-    peer.destroy(); setTimeout(start, 4000);
-  });
-}
-if (window.Peer) start(); else say('Could not load. Check the internet connection and reload');
+    if (text !== shown) { shown = text; render($('board'), g); }
+  },
+}).catch((e) => say(`This browser could not start the TV link (${e.message})`));
 setInterval(() => ($('lost').hidden = !last || Date.now() - last < 15000), 2000);
 </script>
 </body>

@@ -48,11 +48,11 @@
   <p class="dim">On the TV, open <b>mercoz.github.io/garage-gp/tv</b> in the Silk browser. <a href="test.html">Portal test page</a></p>
 </main>
 <div id="big" class="board" hidden></div>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" integrity="sha384-u4uqeACkFcoKl57rBQJHVGDd1pqhW4w8X3WjTu1ZksPdxoLqdt34jpoNkJisE25W" crossorigin="anonymous"></script>
 <script type="module">
 import { Portal, MODE } from './portal.js';
 import { CARS } from './cars.js';
-import { TvLink } from './link.js';
+import { TvLink } from './link.js?v=2';
 import { render } from './board.js';
 import * as gp from './gp.js';
 
@@ -181,13 +181,13 @@ setInterval(() => live && portal.send(MODE.info).catch(() => {}), 10000);
 $('connect').onclick = async () => {
   if (want) { want = live = false; portal.disconnect(); wake?.release(); $('connect').textContent = 'Connect portal'; return pstatus('Portal not connected'); }
   try { if (!portal.device) await portal.choose(); } catch { return pstatus('No portal chosen. Check it is on', 'bad'); }
-  want = true; $('connect').textContent = 'Disconnect'; pstatus('Connecting'); keepAwake(); stayConnected();
+  want = true; $('connect').textContent = 'Disconnect'; pstatus('Connecting to portal'); keepAwake(); stayConnected();
 };
 if (!navigator.bluetooth) { $('connect').disabled = true; pstatus('Open this page in Chrome on Android to use the portal', 'bad'); }
 
 // ---- TV and scoreboard ----
 $('tvcode').value = localStorage.gpTv ?? '';
-$('tvform').onsubmit = (e) => { e.preventDefault(); if (!window.Peer) return toast('TV link did not load. Check the internet and reload', 'bad'); localStorage.gpTv = $('tvcode').value; tv.open($('tvcode').value); };
+$('tvform').onsubmit = (e) => { e.preventDefault(); if (!window.mqtt) return toast('TV link did not load. Check the internet and reload', 'bad'); localStorage.gpTv = $('tvcode').value; tv.open($('tvcode').value); };
 $('show').onclick = async () => {
   $('big').hidden = false; render($('big'), g);
   try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch {}
