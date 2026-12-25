@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Garage GP: TV</title>
-<link rel="stylesheet" href="board.css">
+<link rel="stylesheet" href="board.css?v=5">
 <style>
-  .code { margin: auto; text-align: center; } .code b { display: block; font-size: 26vh; line-height: 1.1; letter-spacing: .08em; }
   #lost { position: fixed; right: 4vw; bottom: 3vh; background: #ff8f8f; color: #14181d; padding: 1vh 2vw; border-radius: 1vh; font: 600 3.5vh system-ui, sans-serif; }
 </style>
 </head>
@@ -15,11 +15,12 @@
 <div id="lost" hidden>Phone disconnected</div>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" integrity="sha384-u4uqeACkFcoKl57rBQJHVGDd1pqhW4w8X3WjTu1ZksPdxoLqdt34jpoNkJisE25W" crossorigin="anonymous"></script>
 <script type="module">
-import { render } from './board.js?v=4';
+import { attract, render } from './board.js?v=5';
 import { openTv } from './link.js?v=2';
 const $ = (id) => document.getElementById(id);
 const say = (s) => { const n = $('state'); if (n) n.textContent = s; };
 let last = 0, shown;
+attract($('board'));
 if (!window.mqtt) say('Could not load. Check the internet connection and reload');
 else openTv({
   onCode: (code) => ($('code').textContent = code),

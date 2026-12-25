@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#14181d">
+<link rel="icon" href="data:,">
 <title>Garage GP</title>
-<link rel="stylesheet" href="board.css">
+<link rel="stylesheet" href="board.css?v=5">
 <style>
   :root { color-scheme: dark; --bg:#14181d; --card:#1f252c; --line:#39434e; --text:#f3f5f7; --dim:#a9b4bf; --track:#ff7a1a; --ok:#5fd38d; --bad:#ff8f8f; }
   * { box-sizing: border-box; } [hidden] { display: none !important; }
@@ -44,6 +45,7 @@
   <form class="add" id="add"><input id="name" maxlength="16" placeholder="Racer name" aria-label="Racer name" autocomplete="off" required><button>Add</button></form>
   <section id="game"></section>
   <div id="demo" class="row" hidden><button id="sim">Simulate a run</button><button id="simlap">Simulate a lap</button><button id="simmiss">Simulate a miss</button></div>
+  <input id="title" maxlength="28" placeholder="Raceway name, shown on the TV" aria-label="Raceway name" autocomplete="off">
   <button id="show">Show scoreboard on this phone</button>
   <p class="dim">On the TV, open <b>mercoz.github.io/garage-gp/tv</b> in the Silk browser. <a href="test.html">Portal test page</a></p>
 </main>
@@ -53,8 +55,8 @@
 import { Portal, MODE } from './portal.js';
 import { CARS } from './cars.js';
 import { TvLink } from './link.js?v=2';
-import { render } from './board.js?v=4';
-import * as gp from './gp.js?v=4';
+import { render } from './board.js?v=5';
+import * as gp from './gp.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 const demo = new URLSearchParams(location.search).has('demo');
@@ -62,9 +64,10 @@ const KEY = demo ? 'garage-gp-demo' : 'garage-gp';
 let g = gp.newGame(), armed = null, skew = 0; // skew: the demo skips time between pushes
 try { const saved = JSON.parse(localStorage[KEY]); if (saved?.v === 1) g = saved; } catch {}
 
-const tv = new TvLink(() => g, (s, kind = '') => { $('tstatus').textContent = s; $('tstatus').className = `status ${kind}`; });
+const view = () => ({ ...g, title: localStorage.gpTitle ?? '' });
+const tv = new TvLink(view, (s, kind = '') => { $('tstatus').textContent = s; $('tstatus').className = `status ${kind}`; });
 const toast = (s, kind = '') => { $('toast').textContent = s; $('toast').className = kind; };
-function changed() { localStorage[KEY] = JSON.stringify(g); draw(); if (!$('big').hidden) render($('big'), g); tv.send(); }
+function changed() { localStorage[KEY] = JSON.stringify(g); draw(); if (!$('big').hidden) render($('big'), view()); tv.send(); }
 
 // ---- controls ----
 function el(tag, props = {}, ...kids) {
@@ -192,10 +195,12 @@ $('connect').onclick = async () => {
 if (!navigator.bluetooth) { $('connect').disabled = true; pstatus('Open this page in Chrome on Android to use the portal', 'bad'); }
 
 // ---- TV and scoreboard ----
+$('title').value = localStorage.gpTitle ?? '';
+$('title').onchange = () => { localStorage.gpTitle = $('title').value.trim(); changed(); };
 $('tvcode').value = localStorage.gpTv ?? '';
 $('tvform').onsubmit = (e) => { e.preventDefault(); if (!window.mqtt) return toast('TV link did not load. Check the internet and reload', 'bad'); localStorage.gpTv = $('tvcode').value; tv.open($('tvcode').value); };
 $('show').onclick = async () => {
-  $('big').hidden = false; render($('big'), g);
+  $('big').hidden = false; render($('big'), view());
   try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch {}
 };
 $('big').onclick = () => { $('big').hidden = true; if (document.fullscreenElement) document.exitFullscreen(); };

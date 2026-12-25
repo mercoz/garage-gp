@@ -55,7 +55,7 @@ export function judge(g, ok) {
   }
   run.ok = ok;
   const r = g.racers.find((x) => x.id === run.id);
-  return flash(g, { kind: ok ? 'run' : 'miss', id: r.id, title: r.name, car: r.car, mph: ok ? run.mph : 0, note: ok ? 'Made it round!' : 'Did not make it' });
+  return flash(g, { kind: ok ? 'run' : 'miss', id: r.id, title: r.name, car: r.car, mph: ok ? run.mph : 0, cine: ok ? 'loop' : 'fall', note: ok ? 'Made it round!' : 'Did not make it' });
 }
 
 export function startRound(g, random = Math.random) {
@@ -98,7 +98,7 @@ export function addPass(g, uid, mph, now = Date.now()) {
   round.runs.push({ id: r.id, mph, at: now });
   const isRecord = mph > (g.record?.mph ?? 0);
   if (isRecord) { round.runs.at(-1).beat = g.record; g.record = { mph, name: r.name, car: r.car }; }
-  return flash(g, { kind: 'run', ...base, mph, note: isRecord ? 'New track record!' : pending(g) ? 'Will it make it?' : '' });
+  return flash(g, { kind: 'run', ...base, mph, cine: pending(g) ? 'tease' : 'full', note: isRecord ? 'New track record!' : pending(g) ? 'Will it make it?' : '' });
 }
 
 export function undo(g) {
