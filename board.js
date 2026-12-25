@@ -63,7 +63,7 @@ export function mount(root) {
   page.append(...root.childNodes); root.replaceChildren(canvas, page, fx); root.classList.add('board');
   v = { root, page, fx, scene: null, args: null };
   views.set(root, v);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) root.dataset.flat = '';
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).has('lite')) root.dataset.flat = '';
   else document.fonts.load('italic 800 40px "Barlow Condensed"').catch(() => {})
     .then(() => createScene(canvas, { visible: () => !root.hidden, onSlow: () => { v.scene = null; root.dataset.flat = ''; } }))
     .then((s) => { v.scene = s; if (v.args) s.set(...v.args); }, () => (root.dataset.flat = ''));

@@ -15,7 +15,7 @@
 <div id="lost" hidden>Phone disconnected</div>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" integrity="sha384-u4uqeACkFcoKl57rBQJHVGDd1pqhW4w8X3WjTu1ZksPdxoLqdt34jpoNkJisE25W" crossorigin="anonymous"></script>
 <script type="module">
-import { attract, render } from './board.js?v=5';
+import { attract, render } from './board.js?v=6';
 import { openTv } from './link.js?v=2';
 const $ = (id) => document.getElementById(id);
 const say = (s) => { const n = $('state'); if (n) n.textContent = s; };
@@ -31,6 +31,21 @@ else openTv({
     if (text !== shown) { shown = text; render($('board'), g); }
   },
 }).catch((e) => say(`This browser could not start the TV link (${e.message})`));
+// Keep the TV awake: ask the browser, and also play a tiny silent video, which
+// stops devices that ignore the request from blanking the screen.
+const dot = document.createElement('canvas'), pen = dot.getContext('2d'), film = document.createElement('video');
+dot.width = dot.height = 16; let lock, beat = 0;
+film.muted = film.playsInline = true; film.style.cssText = 'position:fixed;right:0;bottom:0;width:4px;height:4px;opacity:.02';
+document.body.append(film);
+try { film.srcObject = dot.captureStream(2); } catch {}
+setInterval(() => { pen.fillStyle = ++beat % 2 ? '#000' : '#111'; pen.fillRect(0, 0, 16, 16); }, 500);
+async function stayAwake() {
+  if (document.visibilityState !== 'visible') return;
+  if (film.paused) film.play().catch(() => {});
+  if (!lock || lock.released) lock = await navigator.wakeLock?.request('screen').catch(() => null);
+}
+stayAwake(); setInterval(stayAwake, 10000);
+for (const e of ['visibilitychange', 'keydown', 'click']) document.addEventListener(e, stayAwake);
 setInterval(() => ($('lost').hidden = !last || Date.now() - last < 15000), 2000);
 </script>
 </body>
