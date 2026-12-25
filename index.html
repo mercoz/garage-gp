@@ -43,7 +43,7 @@
   <p id="toast" aria-live="assertive"></p>
   <form class="add" id="add"><input id="name" maxlength="16" placeholder="Racer name" aria-label="Racer name" autocomplete="off" required><button>Add</button></form>
   <section id="game"></section>
-  <div id="demo" class="row" hidden><button id="sim">Simulate a run</button><button id="simmiss">Simulate a miss</button></div>
+  <div id="demo" class="row" hidden><button id="sim">Simulate a run</button><button id="simlap">Simulate a lap</button><button id="simmiss">Simulate a miss</button></div>
   <button id="show">Show scoreboard on this phone</button>
   <p class="dim">On the TV, open <b>mercoz.github.io/garage-gp/tv</b> in the Silk browser. <a href="test.html">Portal test page</a></p>
 </main>
@@ -53,13 +53,13 @@
 import { Portal, MODE } from './portal.js';
 import { CARS } from './cars.js';
 import { TvLink } from './link.js?v=2';
-import { render } from './board.js?v=3';
-import * as gp from './gp.js?v=3';
+import { render } from './board.js?v=4';
+import * as gp from './gp.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const demo = new URLSearchParams(location.search).has('demo');
 const KEY = demo ? 'garage-gp-demo' : 'garage-gp';
-let g = gp.newGame(), armed = null;
+let g = gp.newGame(), armed = null, skew = 0; // skew: the demo skips time between pushes
 try { const saved = JSON.parse(localStorage[KEY]); if (saved?.v === 1) g = saved; } catch {}
 
 const tv = new TvLink(() => g, (s, kind = '') => { $('tstatus').textContent = s; $('tstatus').className = `status ${kind}`; });
@@ -145,8 +145,9 @@ function carSeen(car, mph) {
     return changed();
   }
   if (mph === undefined) return;
-  const f = gp.addPass(g, car.uid, mph);
+  const f = gp.addPass(g, car.uid, mph, Date.now() + skew);
   if (!f) return;
+  if (f.kind === 'lap') { toast(`${f.title}: ${f.laps} ${f.laps === 1 ? 'lap' : 'laps'}`, 'ok'); return changed(); }
   toast(f.kind === 'run' ? `${f.title}: ${f.mph.toFixed(1)} mph. ${f.note}` : `${f.title}: ${f.note}`, f.kind === 'run' ? 'ok' : 'bad');
   changed();
 }
@@ -206,9 +207,14 @@ if (demo) {
   const sim = (mph) => () => {
     if (g.phase === 'setup') return armed && carSeen({ uid: `DEMO${armed}`, toy: toys[(armed * 17) % toys.length] });
     const r = g.phase === 'race' && gp.upNext(g);
+    skew += 10000;
     if (r) carSeen({ uid: r.uid }, mph());
   };
   $('sim').onclick = sim(() => 60 + Math.random() * 120);
+  $('simlap').onclick = () => {
+    const run = g.phase === 'race' && gp.current(g).runs.at(-1);
+    if (run) { skew += 2000; carSeen({ uid: g.racers.find((r) => r.id === run.id).uid }, 40); }
+  };
   $('simmiss').onclick = sim(() => 0);
 }
 draw();

@@ -1,5 +1,5 @@
 // The scoreboard. Used by the TV page and by the phone's full-screen view.
-import { ROUNDS, current, info, marks, pending, results, standings, upNext } from './gp.js?v=3';
+import { ROUNDS, current, info, marks, pending, results, standings, upNext } from './gp.js?v=4';
 
 function el(tag, cls, ...kids) {
   const n = document.createElement(tag);

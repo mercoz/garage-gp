@@ -7,7 +7,8 @@ function game(n = 3) {
   for (let i = 1; i <= n; i++) gp.setCar(g, gp.addRacer(g, `R${i}`).id, `U${i}`, 'Car');
   return g;
 }
-const run = (g, i, ...mph) => mph.forEach((m) => gp.addPass(g, `U${i}`, m));
+let clock = 0;
+const run = (g, i, ...mph) => mph.forEach((m) => gp.addPass(g, `U${i}`, m, (clock += 10000)));
 const order = (g) => gp.results(g).map((x) => [x.racer.name, x.place, x.points]);
 
 test('two people cannot take the same car', () => {
@@ -24,7 +25,7 @@ test('misses, extra runs and unknown cars do not count', () => {
   const g = game(2); gp.startRound(g);
   assert.equal(gp.addPass(g, 'U1', 0).kind, 'miss');
   run(g, 1, 90, 91, 92);
-  assert.equal(gp.addPass(g, 'U1', 300).kind, 'extra');
+  assert.equal(gp.addPass(g, 'U1', 300, (clock += 10000)).kind, 'extra');
   assert.equal(gp.addPass(g, 'nope', 300).kind, 'unknown');
   assert.deepEqual(gp.runsOf(gp.current(g), 1), [90, 91, 92]);
 });
@@ -35,10 +36,28 @@ test('turn order, undo and track record', () => {
   run(g, 2, 120); assert.equal(g.record.mph, 120);
   gp.undo(g); assert.equal(g.record.mph, 100); assert.equal(gp.upNext(g).name, 'R2');
 });
+test('laps are part of the same run', () => {
+  const g = game(2); gp.startRound(g);
+  const at = (i, m, t) => gp.addPass(g, `U${i}`, m, t);
+  at(1, 100, 0);
+  assert.equal(at(1, 100, 300), null);
+  assert.equal(at(1, 170, 3000).laps, 1);
+  assert.equal(at(1, 0, 6000).laps, 2);
+  assert.equal(at(2, 90, 7000).kind, 'run');
+  assert.equal(at(1, 80, 9000).laps, 3);
+  assert.deepEqual(gp.runsOf(gp.current(g), 1), [100]); assert.equal(g.record.mph, 100);
+  assert.equal(at(1, 110, 20000).kind, 'run');
+});
+test('slow race: coming back round counts as making it', () => {
+  const g = game(2); g.rounds = [{ runs: [] }, { runs: [] }]; gp.startRound(g);
+  gp.addPass(g, 'U1', 30, 0); assert.ok(gp.pending(g));
+  assert.equal(gp.addPass(g, 'U1', 0, 4000).note, 'Made it round!');
+  assert.equal(gp.pending(g), null); assert.deepEqual(order(g)[0], ['R1', 1, 10]);
+});
 test('slow race: only runs that get round count', () => {
   const g = game(3); g.rounds = [{ runs: [] }, { runs: [] }]; gp.startRound(g);
   run(g, 1, 20); assert.equal(gp.pending(g).id, 1); assert.equal(order(g)[0][1], null);
-  assert.equal(gp.addPass(g, 'U1', 15), null);
+  assert.equal(gp.addPass(g, 'U1', 15, clock + 9000), null);
   assert.equal(gp.addPass(g, 'U2', 30).kind, 'miss');
   gp.judge(g, false); assert.equal(gp.upNext(g).name, 'R2');
   run(g, 2, 50); gp.judge(g, true);

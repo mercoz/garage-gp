@@ -74,18 +74,28 @@ export function startRound(g, random = Math.random) {
 
 const flash = (g, f) => { g.flash = { seq: (g.seq = (g.seq ?? 0) + 1), ...f }; return g.flash; };
 
-export function addPass(g, uid, mph) {
+// The track is a circuit: the same car back at the portal this soon is on
+// another lap of its run, not a new push. Closer than MIN_LAP is a double read.
+export const LAP_WINDOW = 8000, MIN_LAP = 700;
+
+export function addPass(g, uid, mph, now = Date.now()) {
   if (g.phase !== 'race') return null;
   const r = g.racers.find((x) => x.uid === uid);
   if (!r) return flash(g, { kind: 'unknown', title: 'Unknown car', note: 'This car is not in the race' });
   const base = { id: r.id, title: r.name, car: r.car };
   const round = current(g);
-  const waiting = pending(g);
-  if (waiting?.id === r.id) return null; // same car rolling back or coming round again
+  const waiting = pending(g), mine = round.runs.findLast((x) => x.id === r.id);
+  const gap = now - (mine?.at ?? -Infinity);
+  if (gap >= 0 && gap < LAP_WINDOW) {
+    if (gap < MIN_LAP) return null;
+    mine.at = now; mine.laps = (mine.laps ?? 0) + 1;
+    return waiting === mine ? judge(g, true) : { kind: 'lap', ...base, laps: mine.laps };
+  }
+  if (waiting?.id === r.id) return null;
   if (waiting) return flash(g, { kind: 'miss', ...base, note: `Wait: did ${g.racers.find((x) => x.id === waiting.id).name} make it?` });
   if (runsOf(round, r.id).length >= info(g).runs) return flash(g, { kind: 'extra', ...base, note: 'No runs left this round' });
   if (!(mph > 0)) return flash(g, { kind: 'miss', ...base, note: 'No time. Go again!' });
-  round.runs.push({ id: r.id, mph });
+  round.runs.push({ id: r.id, mph, at: now });
   const isRecord = mph > (g.record?.mph ?? 0);
   if (isRecord) { round.runs.at(-1).beat = g.record; g.record = { mph, name: r.name, car: r.car }; }
   return flash(g, { kind: 'run', ...base, mph, note: isRecord ? 'New track record!' : pending(g) ? 'Will it make it?' : '' });
