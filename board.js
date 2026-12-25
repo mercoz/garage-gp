@@ -1,5 +1,5 @@
 // The scoreboard. Used by the TV page and by the phone's full-screen view.
-import { ROUNDS, current, info, results, standings, upNext } from './gp.js';
+import { ROUNDS, current, info, marks, pending, results, standings, upNext } from './gp.js?v=3';
 
 function el(tag, cls, ...kids) {
   const n = document.createElement(tag);
@@ -17,9 +17,9 @@ const row = (...cells) => el('li', '', ...cells);
 
 function table(g) {
   const def = info(g);
-  return list(results(g).map((x) => row(el('i', 'pos', x.place ?? '–'), racer(x.racer, true),
-    el('span', 'runs', ...Array.from({ length: def.runs }, (_, i) => el('span', x.runs[i] === undefined ? 'todo' : '', x.runs[i]?.toFixed(0) ?? '·'))),
-    el('strong', '', g.phase === 'race' ? x.label : `+${x.points}`))));
+  return list(results(g).map((x) => { const m = marks(g, current(g), x.racer.id); return row(el('i', 'pos', x.place ?? '–'), racer(x.racer, true),
+    el('span', 'runs', ...Array.from({ length: def.runs }, (_, i) => el('span', m[i] === undefined ? 'todo' : '', m[i] ?? '·'))),
+    el('strong', '', g.phase === 'race' ? x.label : `+${x.points}`)); }));
 }
 const points = (g) => list(standings(g).map((x) => row(el('i', 'pos', x.place), racer(x.racer), el('strong', '', x.points))));
 
@@ -38,11 +38,11 @@ export function render(root, g) {
     })), el('p', 'rest', s.slice(3).map((x) => `${x.place}. ${x.racer.name} ${x.points}`).join('   '))];
   } else {
     const def = info(g), n = g.rounds.length, target = current(g).target;
-    const next = g.phase === 'race' ? upNext(g) : null;
+    const next = g.phase === 'race' ? upNext(g) : null, waiting = pending(g);
     const sub = g.phase === 'roundEnd' ? `Round ${n} results` : target ? `Get closest to ${target} mph` : def.rule;
     body = [head(`${n}/${ROUNDS.length} ${def.name}`, sub),
       cols(table(g), g.phase === 'race' ? 'This round' : 'Points won', points(g), 'Championship'),
-      el('footer', '', next ? el('span', '', 'Up next ') : g.phase === 'race' ? 'All runs done' : 'Get ready for the next round', next ? racer(next) : null)];
+      waiting ? el('footer', '', 'Did it make it round? ', racer(g.racers.find((r) => r.id === waiting.id))) : el('footer', '', next ? el('span', '', 'Up next ') : g.phase === 'race' ? 'All runs done' : 'Get ready for the next round', next ? racer(next) : null)];
   }
   root.className = `board ${g.phase}`;
   root.replaceChildren(...body);

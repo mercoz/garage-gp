@@ -3,7 +3,7 @@
 export const ROUNDS = [
   { type: 'speed', name: 'Top speed', rule: 'Fastest single run wins.', runs: 3 },
   { type: 'target', name: 'Bullseye', rule: 'Get closest to the target speed.', runs: 3 },
-  { type: 'slow', name: 'Slow race', rule: 'Slowest run that still makes it through wins.', runs: 3 },
+  { type: 'slow', name: 'Slow race', rule: 'Slowest run that makes it all the way round wins.', runs: 3 },
   { type: 'steady', name: 'Steady hands', rule: 'Make all your runs the same speed. Smallest gap wins.', runs: 3 },
   { type: 'speed', name: 'Grand final', rule: 'One run. Fastest wins. Double points.', runs: 1, double: true },
 ];
@@ -38,6 +38,26 @@ export const current = (g) => g.rounds[g.rounds.length - 1];
 export const info = (g, round = current(g)) => ROUNDS[g.rounds.indexOf(round)];
 export const runsOf = (round, id) => round.runs.filter((r) => r.id === id).map((r) => r.mph);
 
+// In the slow race someone has to say whether each run got round: ok is
+// undefined until then, true if it did and false if it did not.
+export const pending = (g) => g.phase === 'race' && info(g).type === 'slow' ? current(g).runs.find((r) => r.ok === undefined) ?? null : null;
+export const marks = (g, round, id, digits = 0) => round.runs.filter((r) => r.id === id).map((r) =>
+  info(g, round).type !== 'slow' || r.ok ? r.mph.toFixed(digits) : r.ok === false ? '✗' : `${r.mph.toFixed(digits)}?`);
+
+// Settles the waiting run. With none waiting, "no" uses up the next racer's run,
+// for a car that never reached the portal.
+export function judge(g, ok) {
+  let run = pending(g);
+  if (!run) {
+    const next = !ok && g.phase === 'race' && info(g).type === 'slow' && upNext(g);
+    if (!next) return null;
+    current(g).runs.push(run = { id: next.id, mph: 0 });
+  }
+  run.ok = ok;
+  const r = g.racers.find((x) => x.id === run.id);
+  return flash(g, { kind: ok ? 'run' : 'miss', id: r.id, title: r.name, car: r.car, mph: ok ? run.mph : 0, note: ok ? 'Made it round!' : 'Did not make it' });
+}
+
 export function startRound(g, random = Math.random) {
   if (g.rounds.length >= ROUNDS.length) return;
   const round = { runs: [] };
@@ -60,12 +80,15 @@ export function addPass(g, uid, mph) {
   if (!r) return flash(g, { kind: 'unknown', title: 'Unknown car', note: 'This car is not in the race' });
   const base = { id: r.id, title: r.name, car: r.car };
   const round = current(g);
+  const waiting = pending(g);
+  if (waiting?.id === r.id) return null; // same car rolling back or coming round again
+  if (waiting) return flash(g, { kind: 'miss', ...base, note: `Wait: did ${g.racers.find((x) => x.id === waiting.id).name} make it?` });
   if (runsOf(round, r.id).length >= info(g).runs) return flash(g, { kind: 'extra', ...base, note: 'No runs left this round' });
   if (!(mph > 0)) return flash(g, { kind: 'miss', ...base, note: 'No time. Go again!' });
   round.runs.push({ id: r.id, mph });
   const isRecord = mph > (g.record?.mph ?? 0);
   if (isRecord) { round.runs.at(-1).beat = g.record; g.record = { mph, name: r.name, car: r.car }; }
-  return flash(g, { kind: 'run', ...base, mph, note: isRecord ? 'New track record!' : '' });
+  return flash(g, { kind: 'run', ...base, mph, note: isRecord ? 'New track record!' : pending(g) ? 'Will it make it?' : '' });
 }
 
 export function undo(g) {
@@ -93,7 +116,8 @@ export function results(g, round = current(g)) {
   };
   const label = (s) => s === null ? '' : def.type === 'speed' || def.type === 'slow' ? `${Math.abs(s).toFixed(1)} mph` : `${s.toFixed(1)} off`;
   const rows = g.racers.map((racer) => {
-    const runs = runsOf(round, racer.id), s = score(runs);
+    const runs = runsOf(round, racer.id);
+    const s = score(def.type === 'slow' ? round.runs.filter((r) => r.id === racer.id && r.ok).map((r) => r.mph) : runs);
     return { racer, runs, score: s, label: def.type === 'steady' && s !== null ? `${s.toFixed(1)} gap` : label(s) };
   }).sort((a, b) => (a.score ?? Infinity) - (b.score ?? Infinity) || 0);
   for (const row of rows) {

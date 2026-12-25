@@ -53,8 +53,8 @@
 import { Portal, MODE } from './portal.js';
 import { CARS } from './cars.js';
 import { TvLink } from './link.js?v=2';
-import { render } from './board.js';
-import * as gp from './gp.js';
+import { render } from './board.js?v=3';
+import * as gp from './gp.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const demo = new URLSearchParams(location.search).has('demo');
@@ -100,13 +100,18 @@ function race() {
   const def = gp.info(g), next = gp.upNext(g), round = gp.current(g);
   const card = el('div', { className: 'next' }, next ? el('span', { className: 'dim', textContent: 'Up next' }) : null,
     el('b', { textContent: next ? next.name : 'All runs done' }), next ? el('span', { className: 'dim', textContent: next.car || 'Unnamed car' }) : null);
-  card.style.setProperty('--c', next?.color ?? 'var(--line)');
+  const waiting = gp.pending(g), who = waiting && g.racers.find((r) => r.id === waiting.id);
+  const verdict = (ok) => () => { const f = gp.judge(g, ok); if (f) toast(`${f.title}: ${f.note}`, ok ? 'ok' : 'bad'); changed(); };
+  if (waiting) card.replaceChildren(el('span', { className: 'dim', textContent: 'Did it make it round?' }), el('b', { textContent: who.name }),
+    el('div', { className: 'row' }, btn('Made it', verdict(true), 'main'), btn("Didn't make it", verdict(false))));
+  else if (next && def.type === 'slow') card.append(btn("Didn't reach the portal", verdict(false)));
+  card.style.setProperty('--c', (who ?? next)?.color ?? 'var(--line)');
   return [el('h2', { textContent: `Round ${g.rounds.length} of ${gp.ROUNDS.length}: ${def.name}` }),
     el('p', { className: 'dim', textContent: round.target ? `Get closest to ${round.target} mph.` : def.rule }), card,
     el('ul', { className: 'list' }, ...gp.results(g).map((x) => li(x.racer.color, el('div', { className: 'grow' }, el('b', { textContent: x.racer.name }),
-      el('small', { textContent: x.runs.map((m) => m.toFixed(1)).join(', ') || 'No runs yet' })), el('strong', { textContent: x.label })))),
+      el('small', { textContent: gp.marks(g, round, x.racer.id, 1).join(', ') || 'No runs yet' })), el('strong', { textContent: x.label })))),
     el('div', { className: 'row' }, btn('Undo last run', act(() => { gp.undo(g); toast('Last run removed'); }), '', !round.runs.length),
-      btn('Finish round', () => { if (!next || confirm('Some runs are left. Finish the round anyway?')) { gp.finishRound(g); toast(''); changed(); } }, next ? '' : 'main'))];
+      btn('Finish round', () => { if (!next || confirm('Some runs are left. Finish the round anyway?')) { gp.finishRound(g); toast(''); changed(); } }, next || waiting ? '' : 'main', !!waiting))];
 }
 function between() {
   const over = g.phase === 'finished', won = gp.results(g), table = gp.standings(g);

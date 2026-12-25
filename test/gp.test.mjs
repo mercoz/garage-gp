@@ -35,13 +35,25 @@ test('turn order, undo and track record', () => {
   run(g, 2, 120); assert.equal(g.record.mph, 120);
   gp.undo(g); assert.equal(g.record.mph, 100); assert.equal(gp.upNext(g).name, 'R2');
 });
+test('slow race: only runs that get round count', () => {
+  const g = game(3); g.rounds = [{ runs: [] }, { runs: [] }]; gp.startRound(g);
+  run(g, 1, 20); assert.equal(gp.pending(g).id, 1); assert.equal(order(g)[0][1], null);
+  assert.equal(gp.addPass(g, 'U1', 15), null);
+  assert.equal(gp.addPass(g, 'U2', 30).kind, 'miss');
+  gp.judge(g, false); assert.equal(gp.upNext(g).name, 'R2');
+  run(g, 2, 50); gp.judge(g, true);
+  gp.judge(g, false); // R3 never reached the portal
+  assert.deepEqual(order(g), [['R2', 1, 10], ['R1', null, 0], ['R3', null, 0]]);
+  assert.deepEqual([1, 2, 3].map((id) => gp.marks(g, gp.current(g), id)[0]), ['✗', '50', '✗']);
+  gp.undo(g); assert.equal(gp.upNext(g).name, 'R3');
+});
 test('a whole Grand Prix', () => {
   const g = game(3);
   gp.startRound(g); run(g, 1, 150); run(g, 2, 120); run(g, 3, 100); gp.finishRound(g);
   gp.startRound(g, () => 0.5);
   const t = gp.current(g).target; assert.ok(t >= 100 && t <= 150);
   run(g, 1, t + 20); run(g, 2, t - 1); run(g, 3, t + 5); assert.equal(order(g)[0][0], 'R2'); gp.finishRound(g);
-  gp.startRound(g); run(g, 1, 80); run(g, 2, 60); run(g, 3, 20); assert.equal(order(g)[0][0], 'R3'); gp.finishRound(g);
+  gp.startRound(g); for (const [i, m] of [[1, 80], [2, 60], [3, 20]]) { run(g, i, m); gp.judge(g, true); } assert.equal(order(g)[0][0], 'R3'); gp.finishRound(g);
   gp.startRound(g); run(g, 1, 100, 101, 102); run(g, 2, 100, 110, 100); run(g, 3, 100, 100);
   assert.deepEqual(order(g), [['R1', 1, 10], ['R2', 2, 8], ['R3', null, 0]]); gp.finishRound(g);
   assert.equal(g.phase, 'roundEnd');
