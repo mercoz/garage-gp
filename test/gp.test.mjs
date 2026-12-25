@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as gp from '../gp.js';
+
+function game(n = 3) {
+  const g = gp.newGame();
+  for (let i = 1; i <= n; i++) gp.setCar(g, gp.addRacer(g, `R${i}`).id, `U${i}`, 'Car');
+  return g;
+}
+const run = (g, i, ...mph) => mph.forEach((m) => gp.addPass(g, `U${i}`, m));
+const order = (g) => gp.results(g).map((x) => [x.racer.name, x.place, x.points]);
+
+test('two people cannot take the same car', () => {
+  const g = game(2);
+  assert.equal(gp.setCar(g, 1, 'U2').name, 'R2');
+  assert.equal(g.racers[0].uid, 'U1');
+});
+test('top speed uses the best run; ties share points; no runs scores nothing', () => {
+  const g = game(4); gp.startRound(g);
+  run(g, 1, 100, 140); run(g, 2, 150); run(g, 3, 140);
+  assert.deepEqual(order(g), [['R2', 1, 10], ['R1', 2, 8], ['R3', 2, 8], ['R4', null, 0]]);
+});
+test('misses, extra runs and unknown cars do not count', () => {
+  const g = game(2); gp.startRound(g);
+  assert.equal(gp.addPass(g, 'U1', 0).kind, 'miss');
+  run(g, 1, 90, 91, 92);
+  assert.equal(gp.addPass(g, 'U1', 300).kind, 'extra');
+  assert.equal(gp.addPass(g, 'nope', 300).kind, 'unknown');
+  assert.deepEqual(gp.runsOf(gp.current(g), 1), [90, 91, 92]);
+});
+test('turn order, undo and track record', () => {
+  const g = game(2); gp.startRound(g);
+  assert.equal(gp.upNext(g).name, 'R1');
+  run(g, 1, 100); assert.equal(gp.upNext(g).name, 'R2');
+  run(g, 2, 120); assert.equal(g.record.mph, 120);
+  gp.undo(g); assert.equal(g.record.mph, 100); assert.equal(gp.upNext(g).name, 'R2');
+});
+test('a whole Grand Prix', () => {
+  const g = game(3);
+  gp.startRound(g); run(g, 1, 150); run(g, 2, 120); run(g, 3, 100); gp.finishRound(g);
+  gp.startRound(g, () => 0.5);
+  const t = gp.current(g).target; assert.ok(t >= 100 && t <= 150);
+  run(g, 1, t + 20); run(g, 2, t - 1); run(g, 3, t + 5); assert.equal(order(g)[0][0], 'R2'); gp.finishRound(g);
+  gp.startRound(g); run(g, 1, 80); run(g, 2, 60); run(g, 3, 20); assert.equal(order(g)[0][0], 'R3'); gp.finishRound(g);
+  gp.startRound(g); run(g, 1, 100, 101, 102); run(g, 2, 100, 110, 100); run(g, 3, 100, 100);
+  assert.deepEqual(order(g), [['R1', 1, 10], ['R2', 2, 8], ['R3', null, 0]]); gp.finishRound(g);
+  assert.equal(g.phase, 'roundEnd');
+  gp.startRound(g); run(g, 1, 90); run(g, 2, 95); run(g, 3, 99); assert.equal(order(g)[0][2], 20);
+  assert.deepEqual(gp.standings(g).map((x) => x.points), [34, 32, 24]);
+  gp.finishRound(g); assert.equal(g.phase, 'finished');
+  assert.deepEqual(gp.standings(g).map((x) => [x.racer.name, x.points]), [['R2', 50], ['R1', 44], ['R3', 44]]);
+});

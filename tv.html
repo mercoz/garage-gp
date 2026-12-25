@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garage GP: TV</title>
+<link rel="stylesheet" href="board.css">
+<style>
+  .code { margin: auto; text-align: center; } .code b { display: block; font-size: 26vh; line-height: 1.1; letter-spacing: .08em; }
+  #lost { position: fixed; right: 4vw; bottom: 3vh; background: #ff8f8f; color: #14181d; padding: 1vh 2vw; border-radius: 1vh; font: 600 3.5vh system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div id="board" class="board"><div class="code"><p>On the phone, tap Connect TV and enter</p><b id="code">…</b><p id="state" role="status">Getting a code</p></div></div>
+<div id="lost" hidden>Phone disconnected</div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
+<script type="module">
+import { render } from './board.js';
+import { TV_PREFIX } from './link.js';
+const $ = (id) => document.getElementById(id);
+let peer, last = 0, tries = 0;
+let code = localStorage.gpCode;
+const fresh = () => (code = localStorage.gpCode = String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000));
+const say = (s) => { const n = $('state'); if (n) n.textContent = s; };
+if (!code) fresh();
+
+function start() {
+  if ($('code')) $('code').textContent = code;
+  peer = new Peer(TV_PREFIX + code);
+  peer.on('open', () => { tries = 0; say('Waiting for the phone'); });
+  peer.on('connection', (conn) => conn.on('data', (g) => {
+    if (g?.v !== 1) return;
+    last = Date.now(); conn.send('ok');
+    const text = JSON.stringify(g);
+    if (text !== start.shown) { start.shown = text; render($('board'), g); }
+  }));
+  peer.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.reconnect(), 3000));
+  peer.on('error', (e) => {
+    if (e.type === 'unavailable-id' && ++tries > 3) fresh();
+    if (!peer.destroyed && e.type !== 'unavailable-id') return say('No internet connection. Trying again');
+    peer.destroy(); setTimeout(start, 4000);
+  });
+}
+if (window.Peer) start(); else say('Could not load. Check the internet connection and reload');
+setInterval(() => ($('lost').hidden = !last || Date.now() - last < 15000), 2000);
+</script>
+</body>
+</html>

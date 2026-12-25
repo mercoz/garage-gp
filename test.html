@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14181d">
+<title>Garage GP: portal test</title>
+<style>
+  :root { color-scheme: dark; --bg:#14181d; --card:#1f252c; --line:#39434e; --text:#f3f5f7; --dim:#a9b4bf; --track:#ff7a1a; --ok:#5fd38d; --bad:#ff8f8f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+  main { max-width: 34rem; margin: auto; padding: 1rem 1rem 3rem; display: grid; gap: 1rem; }
+  h1 { font-size: 1.25rem; margin: 0; }
+  h2 { font-size: 1rem; margin: 0 0 .5rem; }
+  p { margin: 0; }
+  button { font: inherit; font-weight: 650; min-height: 3rem; padding: .6rem 1rem; border-radius: .6rem; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  button.main { background: var(--track); border-color: var(--track); color: #1a0d00; font-size: 1.15rem; width: 100%; min-height: 3.6rem; }
+  button:disabled { opacity: .5; }
+  button:focus-visible, summary:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  #status { color: var(--dim); } #status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
+  .live { background: var(--card); border-radius: .9rem; padding: 1.25rem; text-align: center; border-bottom: 6px solid var(--track); }
+  #speed { font-size: clamp(4.5rem, 27vw, 8rem); line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .dim { color: var(--dim); }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+  summary { min-height: 3rem; display: flex; align-items: center; font-weight: 650; cursor: pointer; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .75rem; color: var(--dim); max-height: 18rem; overflow: auto; margin: .75rem 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Garage GP: portal test</h1>
+  <div>
+    <button class="main" id="connect">Connect to portal</button>
+    <p id="status" role="status" style="margin-top:.6rem">Turn the portal on, then connect.</p>
+  </div>
+  <section class="live" aria-live="polite">
+    <p id="car" class="dim">No car yet</p>
+    <p id="speed">–</p>
+    <p class="dim">scale mph</p>
+  </section>
+  <section>
+    <h2>Passes</h2>
+    <p id="empty" class="dim">Roll an id car through the portal.</p>
+    <ol id="passes"></ol>
+  </section>
+  <details>
+    <summary>Regular car experiment</summary>
+    <p class="dim">Switch to Test or Fast, then roll a car without an id chip through. If the log below shows gate or pass events, regular cars can be timed. Switch back to Normal afterwards.</p>
+    <div class="row">
+      <button data-mode="test" disabled>Test</button>
+      <button data-mode="fast" disabled>Fast</button>
+      <button data-mode="normal" disabled>Normal</button>
+    </div>
+  </details>
+  <section>
+    <h2>Log</h2>
+    <button id="copy">Copy log</button>
+    <pre id="log"></pre>
+  </section>
+</main>
+<script type="module">
+import { Portal, MODE, parseMessage, unhex } from './portal.js';
+const $ = (id) => document.getElementById(id);
+const portal = new Portal();
+const cars = new Map(); // tag uid -> { n, toy }
+const lines = [];
+let connected = false, wake, mode;
+
+function log(s) {
+  lines.push(`${new Date().toTimeString().slice(0, 8)} ${s}`);
+  if (lines.length > 2000) lines.shift();
+  $('log').textContent = lines.slice(-60).reverse().join('\n');
+}
+function status(s, kind = '') { $('status').textContent = s; $('status').className = kind; log(s); }
+function carName(car) {
+  if (!car?.uid) return 'Unknown car';
+  if (!cars.has(car.uid)) cars.set(car.uid, { n: cars.size + 1 });
+  const c = cars.get(car.uid);
+  c.toy ??= car.toy;
+  return `Car ${c.n}${c.toy ? ` (toy ${c.toy})` : ''}`;
+}
+function show(msg) {
+  if (msg.info && msg.info.mode !== mode) log(`Portal is in ${mode = msg.info.mode} mode`);
+  if (msg.info) $('status').textContent = `Connected. Battery ${Math.round(msg.info.battery * 100)}%, firmware ${msg.info.firmware || '?'}, ${msg.info.mode} mode`;
+  if (msg.response) log(msg.response.failed ? `Portal refused: ${msg.response.message}` : 'Portal accepted command');
+  const e = msg.event;
+  if (!e) return;
+  log(`${e.type}${e.car ? ' ' + carName(e.car) : ''}${e.speed ? ` ${e.speed.mph.toFixed(1)} mph, gates ${e.speed.gates.join('/')}, cars ${e.speed.cars}` : ''}`);
+  if (e.type === 'CarOn') $('car').textContent = `${carName(e.car)} on the portal`;
+  if (e.type === 'DriveBy' && e.speed) {
+    const name = carName(e.car), mph = e.speed.mph.toFixed(1);
+    $('car').textContent = name; $('speed').textContent = Math.round(e.speed.mph); $('empty').hidden = true;
+    const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('strong');
+    a.textContent = name; b.textContent = `${mph} mph`; li.append(a, b); $('passes').prepend(li);
+    while ($('passes').children.length > 30) $('passes').lastChild.remove();
+  }
+}
+function setConnected(on) {
+  connected = on;
+  $('connect').textContent = on ? 'Disconnect' : portal.device ? 'Reconnect' : 'Connect to portal';
+  document.querySelectorAll('[data-mode]').forEach((b) => (b.disabled = !on));
+}
+async function keepAwake() {
+  if (connected && document.visibilityState === 'visible') wake = await navigator.wakeLock?.request('screen').catch(() => {});
+}
+document.addEventListener('visibilitychange', keepAwake);
+
+portal.addEventListener('step', (e) => status(`${e.detail}…`));
+portal.addEventListener('raw', (e) => log(`raw ${e.detail}`));
+portal.addEventListener('message', (e) => show(e.detail));
+portal.addEventListener('problem', (e) => log(`Problem: ${e.detail.message}`));
+portal.addEventListener('connected', () => { setConnected(true); status('Connected. Put a car on the portal.', 'ok'); keepAwake(); });
+portal.addEventListener('disconnected', () => { setConnected(false); wake?.release(); status('Portal disconnected. Wake it up, then tap Reconnect.', 'bad'); });
+
+$('connect').onclick = async () => {
+  if (connected) return portal.disconnect();
+  $('connect').disabled = true;
+  try {
+    if (!portal.device) await portal.choose();
+    try { await portal.connect(); }
+    catch (err) { log(`First try failed: ${err.message}`); portal.disconnect(); await new Promise((r) => setTimeout(r, 1000)); await portal.connect(); }
+  } catch (err) {
+    portal.disconnect(); setConnected(false);
+    status(err.name === 'NotFoundError' ? 'No portal chosen. Check it is on and not connected to another app.' : `Could not connect: ${err.message}`, 'bad');
+  } finally { $('connect').disabled = false; }
+};
+document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = async () => {
+  try { await portal.send(MODE[b.dataset.mode]); log(`Asked for ${b.dataset.mode} mode`); }
+  catch (err) { log(`Mode change failed: ${err.message}`); }
+}));
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(lines.join('\n')); $('copy').textContent = 'Copied'; }
+  catch { $('copy').textContent = 'Copy failed'; }
+  setTimeout(() => ($('copy').textContent = 'Copy log'), 1500);
+};
+if (!navigator.bluetooth) { $('connect').disabled = true; status('This browser has no Bluetooth access. Open this page in Chrome on Android.', 'bad'); }
+if (new URLSearchParams(location.search).has('demo')) {
+  for (const h of ['1a1a082a10071d0000803f200228003801400b48225205312e302e39', '089af40d122f080412090a07042a7ea2f162801a2008f9f00d157e54183f1880b3feffffffffffff0120d0aa0528e08b0a3080e70f']) show(parseMessage(unhex(h)));
+}
+</script>
+</body>
+</html>

@@ -8,7 +8,11 @@ const TXRX = uuid('0002'), FACTORY = uuid('0003'), SESSION = uuid('0004');
 export const EVENT = { 1: 'LowBattery', 2: 'CarOn', 3: 'CarOff', 4: 'DriveBy', 5: 'CarHistory',
   6: 'AccessoryAttached', 7: 'AccessoryDetached', 8: 'AccessoryIdentified',
   9: 'GateABlocked', 10: 'GateAUnblocked', 11: 'GateBBlocked', 12: 'GateBUnblocked' };
-export const MODE = { fast: 1, normal: 2, test: 4 }; // command numbers
+export const MODE = { fast: 1, normal: 2, info: 3, test: 4 }; // command numbers
+
+// The portal reports metres per second: its two beams are 114 mm apart and timed in
+// microseconds. Scale mph is that times 64 (car scale), converted to mph.
+export const SCALE_MPH = 64 * 2.23694;
 
 export const hex = (u) => Array.from(u, (x) => x.toString(16).padStart(2, '0')).join('');
 export const unhex = (s) => Uint8Array.from(s.match(/../g) ?? [], (h) => parseInt(h, 16));
@@ -166,7 +170,7 @@ export function parseMessage(bytes) {
     }
     if (e[3]) {
       const s = fields(e[3]);
-      msg.event.speed = { time: Number(s[1] ?? 0n), mph: float(s[2]) * 64,
+      msg.event.speed = { time: Number(s[1] ?? 0n), mph: float(s[2]) * SCALE_MPH,
         gates: [3, 4, 5, 6].map((n) => int(s[n])), cars: int(s[7]) };
     }
   }

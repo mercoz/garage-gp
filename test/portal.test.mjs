@@ -44,7 +44,7 @@ test('real packets', () => {
   assert.equal(parseMessage(unhex('08fbef0d120d080312090a07042a7ea2f16280')).event.type, 'CarOff');
   const pass = parseMessage(unhex('089af40d122f080412090a07042a7ea2f162801a2008f9f00d157e54183f1880b3feffffffffffff0120d0aa0528e08b0a3080e70f')).event;
   assert.equal(pass.type, 'DriveBy');
-  assert.equal(pass.speed.mph.toFixed(2), '38.08');
+  assert.equal(pass.speed.mph.toFixed(2), '85.19');
   assert.deepEqual(pass.speed.gates, [-26240, 87376, 165344, 258944]);
 });
 test('command encoding', () => assert.equal(hex(command(4, 300)), '08ac0212020804'));

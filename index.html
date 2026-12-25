@@ -4,140 +4,209 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#14181d">
-<title>Garage GP: portal test</title>
+<title>Garage GP</title>
+<link rel="stylesheet" href="board.css">
 <style>
   :root { color-scheme: dark; --bg:#14181d; --card:#1f252c; --line:#39434e; --text:#f3f5f7; --dim:#a9b4bf; --track:#ff7a1a; --ok:#5fd38d; --bad:#ff8f8f; }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
-  main { max-width: 34rem; margin: auto; padding: 1rem 1rem 3rem; display: grid; gap: 1rem; }
-  h1 { font-size: 1.25rem; margin: 0; }
-  h2 { font-size: 1rem; margin: 0 0 .5rem; }
-  p { margin: 0; }
-  button { font: inherit; font-weight: 650; min-height: 3rem; padding: .6rem 1rem; border-radius: .6rem; border: 1px solid var(--line); background: var(--card); color: var(--text); }
-  button.main { background: var(--track); border-color: var(--track); color: #1a0d00; font-size: 1.15rem; width: 100%; min-height: 3.6rem; }
-  button:disabled { opacity: .5; }
-  button:focus-visible, summary:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
-  #status { color: var(--dim); } #status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
-  .live { background: var(--card); border-radius: .9rem; padding: 1.25rem; text-align: center; border-bottom: 6px solid var(--track); }
-  #speed { font-size: clamp(4.5rem, 27vw, 8rem); line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .dim { color: var(--dim); }
-  ol { list-style: none; margin: 0; padding: 0; }
-  li { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
-  .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
-  summary { min-height: 3rem; display: flex; align-items: center; font-weight: 650; cursor: pointer; }
-  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .75rem; color: var(--dim); max-height: 18rem; overflow: auto; margin: .75rem 0 0; }
+  main { max-width: 34rem; margin: auto; padding: 1rem 1rem 3rem; display: grid; gap: 1.25rem; }
+  h1 { font-size: 1.35rem; margin: 0; } h2 { font-size: 1.15rem; margin: 0; } p { margin: 0; }
+  button, input { font: inherit; min-height: 3rem; border-radius: .6rem; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: .5rem .9rem; }
+  button { font-weight: 650; } button:disabled { opacity: .45; }
+  button.main { background: var(--track); border-color: var(--track); color: #1a0d00; font-size: 1.1rem; width: 100%; min-height: 3.5rem; }
+  input { min-width: 0; width: 100%; font-size: 1rem; }
+  :is(button, input, summary, a):focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  .dim, .status { color: var(--dim); font-size: .95rem; } .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .link { display: grid; grid-template-columns: 1fr auto; gap: .5rem 1rem; align-items: center; }
+  .link form, .add { display: flex; gap: .5rem; } #tvcode { width: 8rem; }
+  #game { display: grid; gap: .9rem; }
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { border-bottom: 1px solid var(--line); padding: .6rem 0 .6rem .75rem; border-left: 6px solid var(--c, var(--line)); display: flex; align-items: center; gap: .6rem; }
+  .list .grow { flex: 1; min-width: 0; } .list small { color: var(--dim); display: block; } .list strong { font-variant-numeric: tabular-nums; }
+  .armed { background: #2b2015; }
+  .next { background: var(--card); border-left: 10px solid var(--c); border-radius: .6rem; padding: 1rem; } .next b { font-size: 1.9rem; line-height: 1.15; display: block; }
+  #toast { font-size: 1.15rem; font-weight: 650; min-height: 1.7rem; }
+  .row { display: flex; gap: .5rem; } .row > * { flex: 1; }
+  a { color: var(--track); }
+  #big { z-index: 5; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Garage GP: portal test</h1>
-  <div>
-    <button class="main" id="connect">Connect to portal</button>
-    <p id="status" role="status" style="margin-top:.6rem">Turn the portal on, then connect.</p>
+  <h1>Garage Grand Prix</h1>
+  <div class="link">
+    <p id="pstatus" class="status" role="status">Portal not connected</p><button id="connect">Connect portal</button>
+    <p id="tstatus" class="status" role="status">TV not connected</p>
+    <form id="tvform"><input id="tvcode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="TV code" aria-label="TV code" required><button>Connect TV</button></form>
   </div>
-  <section class="live" aria-live="polite">
-    <p id="car" class="dim">No car yet</p>
-    <p id="speed">–</p>
-    <p class="dim">scale mph</p>
-  </section>
-  <section>
-    <h2>Passes</h2>
-    <p id="empty" class="dim">Roll an id car through the portal.</p>
-    <ol id="passes"></ol>
-  </section>
-  <details>
-    <summary>Regular car experiment</summary>
-    <p class="dim">Switch to Test or Fast, then roll a car without an id chip through. If the log below shows gate or pass events, regular cars can be timed. Switch back to Normal afterwards.</p>
-    <div class="row">
-      <button data-mode="test" disabled>Test</button>
-      <button data-mode="fast" disabled>Fast</button>
-      <button data-mode="normal" disabled>Normal</button>
-    </div>
-  </details>
-  <section>
-    <h2>Log</h2>
-    <button id="copy">Copy log</button>
-    <pre id="log"></pre>
-  </section>
+  <p id="toast" aria-live="assertive"></p>
+  <form class="add" id="add"><input id="name" maxlength="16" placeholder="Racer name" aria-label="Racer name" autocomplete="off" required><button>Add</button></form>
+  <section id="game"></section>
+  <div id="demo" class="row" hidden><button id="sim">Simulate a run</button><button id="simmiss">Simulate a miss</button></div>
+  <button id="show">Show scoreboard on this phone</button>
+  <p class="dim">On the TV, open <b>mercoz.github.io/garage-gp/tv</b> in the Silk browser. <a href="test.html">Portal test page</a></p>
 </main>
+<div id="big" class="board" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
 <script type="module">
-import { Portal, MODE, parseMessage, unhex } from './portal.js';
+import { Portal, MODE } from './portal.js';
+import { CARS } from './cars.js';
+import { TvLink } from './link.js';
+import { render } from './board.js';
+import * as gp from './gp.js';
+
 const $ = (id) => document.getElementById(id);
-const portal = new Portal();
-const cars = new Map(); // tag uid -> { n, toy }
-const lines = [];
-let connected = false, wake;
+const demo = new URLSearchParams(location.search).has('demo');
+const KEY = demo ? 'garage-gp-demo' : 'garage-gp';
+let g = gp.newGame(), armed = null;
+try { const saved = JSON.parse(localStorage[KEY]); if (saved?.v === 1) g = saved; } catch {}
 
-function log(s) {
-  lines.push(`${new Date().toTimeString().slice(0, 8)} ${s}`);
-  if (lines.length > 2000) lines.shift();
-  $('log').textContent = lines.slice(-60).reverse().join('\n');
+const tv = new TvLink(() => g, (s, kind = '') => { $('tstatus').textContent = s; $('tstatus').className = `status ${kind}`; });
+const toast = (s, kind = '') => { $('toast').textContent = s; $('toast').className = kind; };
+function changed() { localStorage[KEY] = JSON.stringify(g); draw(); if (!$('big').hidden) render($('big'), g); tv.send(); }
+
+// ---- controls ----
+function el(tag, props = {}, ...kids) {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids.filter(Boolean));
+  return n;
 }
-function status(s, kind = '') { $('status').textContent = s; $('status').className = kind; log(s); }
-function carName(car) {
-  if (!car?.uid) return 'Unknown car';
-  if (!cars.has(car.uid)) cars.set(car.uid, { n: cars.size + 1 });
-  const c = cars.get(car.uid);
-  c.toy ??= car.toy;
-  return `Car ${c.n}${c.toy ? ` (toy ${c.toy})` : ''}`;
+const btn = (text, onclick, className = '', disabled = false) => el('button', { type: 'button', textContent: text, onclick, className, disabled });
+const li = (color, ...kids) => { const n = el('li', {}, ...kids); n.style.setProperty('--c', color); return n; };
+const act = (fn) => () => { fn(); changed(); };
+
+function draw() {
+  $('add').hidden = g.phase !== 'setup';
+  $('game').replaceChildren(...{ setup, race, roundEnd: between, finished: between }[g.phase]());
 }
-function show(msg) {
-  if (msg.info) $('status').textContent = `Connected. Battery ${Math.round(msg.info.battery * 100)}%, firmware ${msg.info.firmware || '?'}, ${msg.info.mode} mode`;
-  if (msg.response) log(msg.response.failed ? `Portal refused: ${msg.response.message}` : 'Portal accepted command');
-  const e = msg.event;
-  if (!e) return;
-  log(`${e.type}${e.car ? ' ' + carName(e.car) : ''}${e.speed ? ` ${e.speed.mph.toFixed(1)} mph, gates ${e.speed.gates.join('/')}, cars ${e.speed.cars}` : ''}`);
-  if (e.type === 'CarOn') $('car').textContent = `${carName(e.car)} on the portal`;
-  if (e.type === 'DriveBy' && e.speed) {
-    const name = carName(e.car), mph = e.speed.mph.toFixed(1);
-    $('car').textContent = name; $('speed').textContent = Math.round(e.speed.mph); $('empty').hidden = true;
-    const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('strong');
-    a.textContent = name; b.textContent = `${mph} mph`; li.append(a, b); $('passes').prepend(li);
-    while ($('passes').children.length > 30) $('passes').lastChild.remove();
+function setup() {
+  const rows = g.racers.map((r) => {
+    const name = el('input', { value: r.car, placeholder: r.uid ? 'Name this car' : 'No car yet', ariaLabel: `${r.name}'s car`, maxLength: 28, disabled: !r.uid,
+      onchange: (e) => { r.car = e.target.value.trim(); changed(); } });
+    const n = li(r.color, el('div', { className: 'grow' }, el('b', { textContent: r.name }), name),
+      btn(armed === r.id ? 'Waiting…' : r.uid ? 'Change' : 'Pick car', () => { armed = armed === r.id ? null : r.id; draw(); }),
+      btn('✕', act(() => { g.racers = g.racers.filter((x) => x !== r); if (armed === r.id) armed = null; })));
+    n.lastChild.ariaLabel = `Remove ${r.name}`;
+    if (armed === r.id) n.className = 'armed';
+    return n;
+  });
+  const who = g.racers.find((r) => r.id === armed);
+  return [el('p', { className: 'dim', textContent: who ? `${who.name}: hold your car on the portal for a second.` : g.racers.length ? 'Tap Pick car, then put that car on the portal.' : 'Add everyone who is racing.' }),
+    el('ul', { className: 'list' }, ...rows),
+    btn('Start the Grand Prix', act(() => { armed = null; g.rounds = []; gp.startRound(g); toast(''); }), 'main', !gp.ready(g))];
+}
+function race() {
+  const def = gp.info(g), next = gp.upNext(g), round = gp.current(g);
+  const card = el('div', { className: 'next' }, next ? el('span', { className: 'dim', textContent: 'Up next' }) : null,
+    el('b', { textContent: next ? next.name : 'All runs done' }), next ? el('span', { className: 'dim', textContent: next.car || 'Unnamed car' }) : null);
+  card.style.setProperty('--c', next?.color ?? 'var(--line)');
+  return [el('h2', { textContent: `Round ${g.rounds.length} of ${gp.ROUNDS.length}: ${def.name}` }),
+    el('p', { className: 'dim', textContent: round.target ? `Get closest to ${round.target} mph.` : def.rule }), card,
+    el('ul', { className: 'list' }, ...gp.results(g).map((x) => li(x.racer.color, el('div', { className: 'grow' }, el('b', { textContent: x.racer.name }),
+      el('small', { textContent: x.runs.map((m) => m.toFixed(1)).join(', ') || 'No runs yet' })), el('strong', { textContent: x.label })))),
+    el('div', { className: 'row' }, btn('Undo last run', act(() => { gp.undo(g); toast('Last run removed'); }), '', !round.runs.length),
+      btn('Finish round', () => { if (!next || confirm('Some runs are left. Finish the round anyway?')) { gp.finishRound(g); toast(''); changed(); } }, next ? '' : 'main'))];
+}
+function between() {
+  const over = g.phase === 'finished', won = gp.results(g), table = gp.standings(g);
+  return [el('h2', { textContent: over ? `${table.filter((x) => x.place === 1).map((x) => x.racer.name).join(' and ')} won the Grand Prix!` : 'Championship so far' }),
+    el('ul', { className: 'list' }, ...table.map((x) => li(x.racer.color, el('div', { className: 'grow' }, el('b', { textContent: `${x.place}. ${x.racer.name}` }),
+      el('small', { textContent: `+${won.find((w) => w.racer.id === x.racer.id).points} this round` })), el('strong', { textContent: `${x.points} pts` })))),
+    over ? btn('New Grand Prix, same racers', act(() => { g = { ...gp.newGame(g.racers, g.record), seq: g.seq }; }), 'main')
+      : btn(`Start round ${g.rounds.length + 1}: ${gp.ROUNDS[g.rounds.length].name}`, act(() => { gp.startRound(g); toast(''); }), 'main'),
+    btn('Reopen this round', act(() => { g.phase = 'race'; }))];
+}
+$('add').onsubmit = (e) => {
+  e.preventDefault();
+  const r = gp.addRacer(g, $('name').value);
+  if (!r) return toast(`Up to ${gp.MAX_RACERS} racers`, 'bad');
+  $('name').value = ''; $('name').focus(); armed ??= r.id; changed();
+};
+
+// ---- cars ----
+function carSeen(car, mph) {
+  if (!car?.uid) return;
+  const known = CARS[car.toy];
+  if (g.phase === 'setup') {
+    const owner = g.racers.find((r) => r.uid === car.uid);
+    if (owner && known && !owner.car) { owner.car = known; return changed(); }
+    if (armed === null) return;
+    const taken = gp.setCar(g, armed, car.uid, known);
+    if (taken) return toast(`${taken.name} already has that car`, 'bad');
+    const r = g.racers.find((x) => x.id === armed);
+    toast(`${r.name} is racing ${r.car || 'this car. Give it a name'}`, 'ok');
+    armed = g.racers.find((x) => !x.uid)?.id ?? null;
+    return changed();
   }
+  if (mph === undefined) return;
+  const f = gp.addPass(g, car.uid, mph);
+  if (!f) return;
+  toast(f.kind === 'run' ? `${f.title}: ${f.mph.toFixed(1)} mph. ${f.note}` : `${f.title}: ${f.note}`, f.kind === 'run' ? 'ok' : 'bad');
+  changed();
 }
-function setConnected(on) {
-  connected = on;
-  $('connect').textContent = on ? 'Disconnect' : portal.device ? 'Reconnect' : 'Connect to portal';
-  document.querySelectorAll('[data-mode]').forEach((b) => (b.disabled = !on));
+
+// ---- portal ----
+const portal = new Portal();
+let want = false, live = false, looping = false, wake;
+const pstatus = (s, kind = '') => { $('pstatus').textContent = s; $('pstatus').className = `status ${kind}`; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function stayConnected() {
+  if (looping) return;
+  looping = true;
+  while (want && !live) {
+    try {
+      let timer;
+      await Promise.race([portal.connect(), new Promise((_, no) => (timer = setTimeout(() => no(new Error('timed out')), 20000)))]).finally(() => clearTimeout(timer));
+      if (!portal.device.gatt.connected) throw new Error('dropped');
+      live = true; pstatus('Portal connected', 'ok');
+    } catch (err) {
+      portal.disconnect();
+      if (want) pstatus(`Looking for the portal. Make sure it is on (${err.message})`, 'bad');
+      await wait(2000);
+    }
+  }
+  looping = false;
 }
-async function keepAwake() {
-  if (connected && document.visibilityState === 'visible') wake = await navigator.wakeLock?.request('screen').catch(() => {});
-}
+async function keepAwake() { if (want && document.visibilityState === 'visible') wake = await navigator.wakeLock?.request('screen').catch(() => {}); }
 document.addEventListener('visibilitychange', keepAwake);
-
-portal.addEventListener('step', (e) => status(`${e.detail}…`));
-portal.addEventListener('raw', (e) => log(`raw ${e.detail}`));
-portal.addEventListener('message', (e) => show(e.detail));
-portal.addEventListener('problem', (e) => log(`Problem: ${e.detail.message}`));
-portal.addEventListener('connected', () => { setConnected(true); status('Connected. Put a car on the portal.', 'ok'); keepAwake(); });
-portal.addEventListener('disconnected', () => { setConnected(false); wake?.release(); status('Portal disconnected. Wake it up, then tap Reconnect.', 'bad'); });
-
+portal.addEventListener('disconnected', () => { live = false; if (want) { pstatus('Portal dropped. Reconnecting', 'bad'); stayConnected(); } });
+portal.addEventListener('message', ({ detail: m }) => {
+  if (m.info) pstatus(`Portal connected, battery ${Math.round(m.info.battery * 100)}%`, m.info.battery < 0.2 ? 'bad' : 'ok');
+  if (m.event?.type === 'CarOn') carSeen(m.event.car);
+  if (m.event?.type === 'DriveBy') carSeen(m.event.car, m.event.speed?.cars ? m.event.speed.mph : 0);
+});
+// Regular traffic may stop the portal going to sleep between runs.
+setInterval(() => live && portal.send(MODE.info).catch(() => {}), 10000);
 $('connect').onclick = async () => {
-  if (connected) return portal.disconnect();
-  $('connect').disabled = true;
-  try {
-    if (!portal.device) await portal.choose();
-    try { await portal.connect(); }
-    catch (err) { log(`First try failed: ${err.message}`); portal.disconnect(); await new Promise((r) => setTimeout(r, 1000)); await portal.connect(); }
-  } catch (err) {
-    portal.disconnect(); setConnected(false);
-    status(err.name === 'NotFoundError' ? 'No portal chosen. Check it is on and not connected to another app.' : `Could not connect: ${err.message}`, 'bad');
-  } finally { $('connect').disabled = false; }
+  if (want) { want = live = false; portal.disconnect(); wake?.release(); $('connect').textContent = 'Connect portal'; return pstatus('Portal not connected'); }
+  try { if (!portal.device) await portal.choose(); } catch { return pstatus('No portal chosen. Check it is on', 'bad'); }
+  want = true; $('connect').textContent = 'Disconnect'; pstatus('Connecting'); keepAwake(); stayConnected();
 };
-document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = async () => {
-  try { await portal.send(MODE[b.dataset.mode]); log(`Asked for ${b.dataset.mode} mode`); }
-  catch (err) { log(`Mode change failed: ${err.message}`); }
-}));
-$('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText(lines.join('\n')); $('copy').textContent = 'Copied'; }
-  catch { $('copy').textContent = 'Copy failed'; }
-  setTimeout(() => ($('copy').textContent = 'Copy log'), 1500);
+if (!navigator.bluetooth) { $('connect').disabled = true; pstatus('Open this page in Chrome on Android to use the portal', 'bad'); }
+
+// ---- TV and scoreboard ----
+$('tvcode').value = localStorage.gpTv ?? '';
+$('tvform').onsubmit = (e) => { e.preventDefault(); if (!window.Peer) return toast('TV link did not load. Check the internet and reload', 'bad'); localStorage.gpTv = $('tvcode').value; tv.open($('tvcode').value); };
+$('show').onclick = async () => {
+  $('big').hidden = false; render($('big'), g);
+  try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch {}
 };
-if (!navigator.bluetooth) { $('connect').disabled = true; status('This browser has no Bluetooth access. Open this page in Chrome on Android.', 'bad'); }
-if (new URLSearchParams(location.search).has('demo')) {
-  for (const h of ['1a1a082a10071d0000803f200228003801400b48225205312e302e39', '089af40d122f080412090a07042a7ea2f162801a2008f9f00d157e54183f1880b3feffffffffffff0120d0aa0528e08b0a3080e70f']) show(parseMessage(unhex(h)));
+$('big').onclick = () => { $('big').hidden = true; if (document.fullscreenElement) document.exitFullscreen(); };
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) $('big').hidden = true; });
+
+if (demo) {
+  $('demo').hidden = false;
+  const toys = Object.keys(CARS);
+  const sim = (mph) => () => {
+    if (g.phase === 'setup') return armed && carSeen({ uid: `DEMO${armed}`, toy: toys[(armed * 17) % toys.length] });
+    const r = g.phase === 'race' && gp.upNext(g);
+    if (r) carSeen({ uid: r.uid }, mph());
+  };
+  $('sim').onclick = sim(() => 60 + Math.random() * 120);
+  $('simmiss').onclick = sim(() => 0);
 }
+draw();
 </script>
 </body>
 </html>

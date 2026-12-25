@@ -1,0 +1,120 @@
+// Grand Prix rules. Plain data in, plain data out: no page or Bluetooth code here.
+
+export const ROUNDS = [
+  { type: 'speed', name: 'Top speed', rule: 'Fastest single run wins.', runs: 3 },
+  { type: 'target', name: 'Bullseye', rule: 'Get closest to the target speed.', runs: 3 },
+  { type: 'slow', name: 'Slow race', rule: 'Slowest run that still makes it through wins.', runs: 3 },
+  { type: 'steady', name: 'Steady hands', rule: 'Make all your runs the same speed. Smallest gap wins.', runs: 3 },
+  { type: 'speed', name: 'Grand final', rule: 'One run. Fastest wins. Double points.', runs: 1, double: true },
+];
+const POINTS = [10, 8, 6, 5, 4, 3, 2];
+export const COLORS = ['#ff7a1a', '#4db8ff', '#ffd23f', '#5fd38d', '#ff7bb0', '#b79bff', '#5ee0d8', '#ff8f8f', '#c4d65b', '#d9dee3'];
+export const MAX_RACERS = COLORS.length;
+
+export const newGame = (racers = [], record = null) => ({ v: 1, phase: 'setup', racers, rounds: [], record, flash: null });
+
+export function addRacer(g, name) {
+  name = name.trim().slice(0, 16);
+  if (!name || g.racers.length >= MAX_RACERS) return null;
+  const id = Math.max(0, ...g.racers.map((r) => r.id)) + 1;
+  const color = COLORS.find((c) => !g.racers.some((r) => r.color === c));
+  const racer = { id, name, color, uid: '', car: '' };
+  g.racers.push(racer);
+  return racer;
+}
+
+// Returns the racer who already has this car, or null when it was assigned.
+export function setCar(g, id, uid, car) {
+  const owner = g.racers.find((r) => r.uid === uid && r.id !== id);
+  if (owner) return owner;
+  const r = g.racers.find((x) => x.id === id);
+  if (r.uid !== uid) { r.uid = uid; r.car = ''; }
+  if (car) r.car = car;
+  return null;
+}
+
+export const ready = (g) => g.racers.length > 1 && g.racers.every((r) => r.uid);
+export const current = (g) => g.rounds[g.rounds.length - 1];
+export const info = (g, round = current(g)) => ROUNDS[g.rounds.indexOf(round)];
+export const runsOf = (round, id) => round.runs.filter((r) => r.id === id).map((r) => r.mph);
+
+export function startRound(g, random = Math.random) {
+  if (g.rounds.length >= ROUNDS.length) return;
+  const round = { runs: [] };
+  if (ROUNDS[g.rounds.length].type === 'target') {
+    // Aim inside the speeds these cars really reached, so every target is possible.
+    const seen = g.rounds.flatMap((r) => r.runs.map((x) => x.mph)).sort((a, b) => a - b);
+    const lo = seen[Math.floor(seen.length * 0.2)] ?? 90, hi = seen[Math.floor(seen.length * 0.8)] ?? 150;
+    round.target = Math.round((lo + random() * (hi - lo)) / 5) * 5;
+  }
+  g.rounds.push(round);
+  g.phase = 'race';
+  g.flash = null;
+}
+
+const flash = (g, f) => { g.flash = { seq: (g.seq = (g.seq ?? 0) + 1), ...f }; return g.flash; };
+
+export function addPass(g, uid, mph) {
+  if (g.phase !== 'race') return null;
+  const r = g.racers.find((x) => x.uid === uid);
+  if (!r) return flash(g, { kind: 'unknown', title: 'Unknown car', note: 'This car is not in the race' });
+  const base = { id: r.id, title: r.name, car: r.car };
+  const round = current(g);
+  if (runsOf(round, r.id).length >= info(g).runs) return flash(g, { kind: 'extra', ...base, note: 'No runs left this round' });
+  if (!(mph > 0)) return flash(g, { kind: 'miss', ...base, note: 'No time. Go again!' });
+  round.runs.push({ id: r.id, mph });
+  const isRecord = mph > (g.record?.mph ?? 0);
+  if (isRecord) { round.runs.at(-1).beat = g.record; g.record = { mph, name: r.name, car: r.car }; }
+  return flash(g, { kind: 'run', ...base, mph, note: isRecord ? 'New track record!' : '' });
+}
+
+export function undo(g) {
+  const run = current(g)?.runs.pop();
+  if (run && 'beat' in run) g.record = run.beat;
+  g.flash = null;
+}
+
+// Who should go next: fewest runs so far, then line-up order.
+export function upNext(g) {
+  const round = current(g), max = info(g).runs;
+  const left = g.racers.map((r) => ({ r, n: runsOf(round, r.id).length })).filter((x) => x.n < max);
+  return left.sort((a, b) => a.n - b.n)[0]?.r ?? null;
+}
+
+// Rows in finishing order. score is null for anyone without a valid result.
+export function results(g, round = current(g)) {
+  const def = info(g, round);
+  const score = (runs) => {
+    if (!runs.length) return null;
+    if (def.type === 'speed') return -Math.max(...runs);
+    if (def.type === 'slow') return Math.min(...runs);
+    if (def.type === 'target') return Math.min(...runs.map((m) => Math.abs(m - round.target)));
+    return runs.length < def.runs ? null : Math.max(...runs) - Math.min(...runs);
+  };
+  const label = (s) => s === null ? '' : def.type === 'speed' || def.type === 'slow' ? `${Math.abs(s).toFixed(1)} mph` : `${s.toFixed(1)} off`;
+  const rows = g.racers.map((racer) => {
+    const runs = runsOf(round, racer.id), s = score(runs);
+    return { racer, runs, score: s, label: def.type === 'steady' && s !== null ? `${s.toFixed(1)} gap` : label(s) };
+  }).sort((a, b) => (a.score ?? Infinity) - (b.score ?? Infinity) || 0);
+  for (const row of rows) {
+    row.place = row.score === null ? null : rows.findIndex((x) => x.score === row.score) + 1;
+    row.points = row.place ? (POINTS[row.place - 1] ?? 1) * (def.double ? 2 : 1) : 0;
+  }
+  return rows;
+}
+
+export function standings(g) {
+  const done = g.phase === 'race' ? g.rounds.slice(0, -1) : g.rounds;
+  const all = done.map((round) => results(g, round));
+  const rows = g.racers.map((racer) => {
+    const mine = all.map((rows) => rows.find((x) => x.racer.id === racer.id));
+    return { racer, points: mine.reduce((n, x) => n + x.points, 0), wins: mine.filter((x) => x.place === 1).length };
+  }).sort((a, b) => b.points - a.points || b.wins - a.wins);
+  for (const r of rows) r.place = rows.findIndex((x) => x.points === r.points && x.wins === r.wins) + 1;
+  return rows;
+}
+
+export function finishRound(g) {
+  g.phase = g.rounds.length === ROUNDS.length ? 'finished' : 'roundEnd';
+  g.flash = null;
+}
